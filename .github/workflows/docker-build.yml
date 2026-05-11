@@ -1,0 +1,44 @@
+name: Build and push vLLM image
+
+# Stub on `main` so the workflow_dispatch button appears in the Actions UI.
+# The real workflow lives on the `docker_build` branch.
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Branch label to include in the image tag.'
+        required: true
+        default: 'main'
+      tag:
+        description: 'Optional git tag to build.'
+        required: false
+        default: ''
+      cuda_version:
+        description: 'CUDA toolchain to build against.'
+        type: choice
+        required: false
+        default: '12.9'
+        options:
+          - '12.9'
+          - '13.0'
+      torch_cuda_arch_list:
+        description: 'CUDA arch list. Default targets H100/H200 + B100/B200.'
+        required: false
+        default: '9.0 10.0+PTX'
+      vllm_use_precompiled:
+        description: 'Skip kernel build, use vLLM prebuilt wheels.'
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  redirect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatched from wrong branch
+        run: |
+          echo "::error::This workflow must be dispatched from the 'docker_build' branch, not '${{ github.ref_name }}'."
+          echo "::error::In the 'Run workflow' dropdown, change the branch from '${{ github.ref_name }}' to 'docker_build' and try again."
+          echo "::error::Or via CLI: gh workflow run docker-build.yml --ref docker_build -f branch=... -f tag=..."
+          exit 1
