@@ -1,0 +1,70 @@
+name: CPU tests
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-test:
+    name: ${{ matrix.name }}
+    runs-on: namespace-profile-jesdon
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: CPU-Kernel Tests
+            timeout: 30m
+            command: |
+              pytest -x -v -s tests/kernels/attention/test_cpu_attn.py
+              pytest -x -v -s tests/kernels/moe/test_cpu_fused_moe.py
+              pytest -x -v -s tests/kernels/moe/test_cpu_fp8_fused_moe.py
+              pytest -x -v -s tests/kernels/test_onednn.py
+              pytest -x -v -s tests/kernels/test_awq_int4_to_int8.py
+              pytest -x -v -s tests/kernels/quantization/test_cpu_fp8_scaled_mm.py
+          - name: CPU-Compatibility Tests
+            timeout: 20m
+            command: bash .buildkite/scripts/hardware_ci/run-cpu-compatibility-test.sh
+          - name: CPU-Language Generation and Pooling Model Tests
+            timeout: 40m
+            command: |
+              pytest -x -v -s tests/models/language/generation -m cpu_model
+              pytest -x -v -s tests/models/language/pooling -m cpu_model
+          - name: CPU-Quantization Model Tests
+            timeout: 20m
+            command: |
+              pytest -x -v -s tests/quantization/test_compressed_tensors.py::test_compressed_tensors_w8a8_logprobs
+              pytest -x -v -s tests/quantization/test_cpu_wna16.py
+          - name: CPU-Distributed Tests (PP+TP)
+            timeout: 10m
+            command: bash .buildkite/scripts/hardware_ci/run-cpu-distributed-smoke-test.sh tp_pp
+          - name: CPU-Distributed Tests (DP+TP)
+            timeout: 10m
+            command: bash .buildkite/scripts/hardware_ci/run-cpu-distributed-smoke-test.sh dp_tp
+          - name: CPU-Multi-Modal Model Tests 0
+            timeout: 45m
+            command: pytest -x -v -s tests/models/multimodal/generation --ignore=tests/models/multimodal/generation/test_pixtral.py -m cpu_model --num-shards=3 --shard-id=0
+          - name: CPU-Multi-Modal Model Tests 1
+            timeout: 45m
+            command: pytest -x -v -s tests/models/multimodal/generation --ignore=tests/models/multimodal/generation/test_pixtral.py -m cpu_model --num-shards=3 --shard-id=1
+          - name: CPU-Multi-Modal Model Tests 2
+            timeout: 45m
+            command: pytest -x -v -s tests/models/multimodal/generation --ignore=tests/models/multimodal/generation/test_pixtral.py -m cpu_model --num-shards=3 --shard-id=2
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+      - name: Run tests in the CPU image
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          TIMEOUT: ${{ matrix.timeout }}
+          TEST_COMMAND: ${{ matrix.command }}
+        run: |
+          export CORE_RANGE="0-$(($(nproc) - 1))"
+          export NUMA_NODE=0
+          bash .buildkite/scripts/hardware_ci/run-cpu-test.sh "$TIMEOUT" "$TEST_COMMAND"
